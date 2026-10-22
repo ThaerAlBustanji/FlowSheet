@@ -1,0 +1,265 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Map columns · {{ job.original_filename }} · FlowSheet{% endblock %}
+
+{% block content %}
+<div class="theme-brand">
+<a class="back-link" href="{% url 'imports:results' job.id %}">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+  Back to workbook contents
+</a>
+
+<header class="workbook-header mapping-header">
+  <div class="workbook-identity">
+    <span class="workbook-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 7h7M4 12h7M4 17h7"></path><path d="M14 9l3 3-3 3M11 12h6"></path><path d="M20 5v14"></path></svg>
+    </span>
+    <div class="workbook-heading">
+      <p class="workbook-eyebrow">Map to Standard Template</p>
+      <h1 class="results-title">{{ job.original_filename }}</h1>
+      <p class="workbook-meta">
+        {% if not page_error %}{{ worksheet }} · {{ source_columns|length }} column{{ source_columns|length|pluralize }} · {{ row_count }} data row{{ row_count|pluralize }} · {% endif %}Uploaded <time datetime="{{ job.created_at|date:'c' }}" data-local-time>{{ job.created_at|date:"j M Y, H:i" }} UTC</time>
+      </p>
+    </div>
+  </div>
+  <p class="mapping-purpose">
+    Match your workbook's columns to the five <a href="{% url 'imports:standard_template' %}?job={{ job.id }}">standard template</a> fields.
+    Every field is optional, and any column you don't map is kept as an additional column.
+  </p>
+</header>
+
+{% if page_error %}
+<section class="card" aria-labelledby="mapping-error-title">
+  <div class="card-header">
+    <h2 id="mapping-error-title">This workbook can't be mapped</h2>
+  </div>
+  <div class="status is-error" role="alert">{{ page_error }}</div>
+  <div class="form-actions">
+    <a class="button button-brand" href="{% url 'core:dashboard' %}">Upload another file</a>
+  </div>
+</section>
+{% else %}
+
+<ol class="workflow-steps" aria-label="Mapping steps">
+  <li class="workflow-step"><span class="step-number" aria-hidden="true">1</span><span><strong>Suggest with AI</strong><span class="step-note">Optional</span></span></li>
+  <li class="workflow-step"><span class="step-number" aria-hidden="true">2</span><span><strong>Apply suggestions</strong><span class="step-note">Fills the form only</span></span></li>
+  <li class="workflow-step{% if has_saved_mapping %} is-done{% endif %}"><span class="step-number" aria-hidden="true">3</span><span><strong>Save mapping</strong><span class="step-note">{% if has_saved_mapping %}Saved{% else %}Not saved yet{% endif %}</span></span></li>
+  <li class="workflow-step{% if not has_saved_mapping %} is-unavailable{% endif %}"><span class="step-number" aria-hidden="true">4</span><span><strong>Preview transformed data</strong><span class="step-note">{% if has_saved_mapping %}Available{% else %}After saving{% endif %}</span></span></li>
+</ol>
+
+{% for message in messages %}
+<div class="status is-{{ message.tags|default:'info' }} page-message" role="status">{{ message }}</div>
+{% endfor %}
+
+{% if stale_mapping %}
+<div class="status is-warning page-message" role="status">
+  A previously saved mapping no longer matches this workbook or the current template version, so it has not been pre-filled. Please review the columns and save again.
+</div>
+{% endif %}
+
+{% if issues %}
+<div class="status is-error page-message" role="alert">
+  <strong>The mapping was not saved.</strong>
+  <ul class="issue-list">
+    {% for issue in issues %}<li>{{ issue.message }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<form method="post" id="mapping-form" class="mapping-form" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="source_headers" value="{{ source_headers_json }}">
+  {# Implicit submission (e.g. pressing Enter) always saves and never calls the AI. #}
+  <button type="submit" name="action" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save Mapping</button>
+
+  <section class="card ai-panel" aria-labelledby="ai-title">
+    <div class="ai-panel-header">
+      <span class="ai-panel-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg>
+      </span>
+      <div>
+        <h2 id="ai-title">AI-Powered Mapping</h2>
+        <p class="ai-panel-text">Get a suggested column for each field. Suggestions are only shown for review — nothing is applied or saved until you choose to.</p>
+      </div>
+    </div>
+
+    {% if ai_message %}
+    <div class="status is-success ai-panel-message" role="status">{{ ai_message }}</div>
+    {% endif %}
+    {% if ai_error %}
+    <div class="status is-error ai-panel-message" role="alert">
+      <strong>No suggestions this time.</strong> {{ ai_error }} Your current selections are unchanged.
+    </div>
+    {% endif %}
+
+    {% if ai_rows %}
+    <div class="ai-results">
+      <ul class="suggestion-list" aria-label="AI suggestions">
+        {% for row in ai_rows %}
+        <li class="suggestion-item">
+          <div class="suggestion-main">
+            <span class="suggestion-field">{{ row.field.label }}</span>
+            <svg class="suggestion-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+            {% if row.column %}<span class="ai-choice">{{ row.column.letter }} · {{ row.column.label }}</span>{% else %}<span class="cell-empty">No suggestion</span>{% endif %}
+            {% if row.column %}<span class="badge badge-confidence-{{ row.suggestion.confidence }}">{{ row.suggestion.confidence|capfirst }}</span>{% endif %}
+          </div>
+          {% if row.suggestion.reason %}<p class="suggestion-reason">{{ row.suggestion.reason }}</p>{% endif %}
+          {% if row.suggestion.note %}<p class="ai-note">{{ row.suggestion.note }}</p>{% endif %}
+          <p class="suggestion-saved">
+            Currently saved:
+            {% if row.saved_column %}{{ row.saved_column.letter }} · {{ row.saved_column.label }}{% elif has_saved_mapping %}Not mapped{% else %}Nothing saved yet{% endif %}
+          </p>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <input type="hidden" name="ai_suggestions" value="{{ ai_suggestions_json }}">
+    {% endif %}
+
+    <div class="ai-panel-actions">
+      <p class="ai-panel-note" id="ai-note">
+        {% if ai_configured %}
+        Sends the template fields, your column headers and up to 3 short example values per column to Groq. Nothing is sent until you click.
+        {% else %}
+        AI suggestions are not configured on this server. You can still map the columns manually.
+        {% endif %}
+      </p>
+      <div class="mapping-buttons">
+        {% if ai_has_usable %}
+        <button class="button button-outline-light" type="submit" name="action" value="apply">Apply Suggestions</button>
+        {% endif %}
+        <button class="button button-brand" type="submit" name="action" value="suggest"{% if not ai_configured %} disabled{% endif %} aria-describedby="ai-note" data-loading-label="Generating suggestions…">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="button-label">Suggest Mappings with AI</span>
+        </button>
+      </div>
+    </div>
+    <p class="ai-panel-loading" id="ai-loading" role="status" aria-live="polite" hidden>Generating suggestions… this can take up to half a minute. Your current selections are kept.</p>
+  </section>
+
+  <section class="card mapping-workspace" aria-labelledby="fields-title">
+    <div class="card-header">
+      <h2 id="fields-title">Standard fields</h2>
+      <span class="hint">Choose a source column for each field, or leave it as “Not mapped”</span>
+    </div>
+
+    <ol class="mapping-list">
+      {% for row in field_rows %}
+      <li class="mapping-row{% if row.errors %} has-error{% endif %}" data-field="{{ row.field.key }}">
+        <div class="mapping-field">
+          <span class="field-number" aria-hidden="true">{{ forloop.counter }}</span>
+          <div class="mapping-field-text">
+            <label class="field-label" for="map-{{ row.field.key }}">{{ row.field.label }}</label>
+            <div class="mapping-badges">
+              <code class="field-key">{{ row.field.key }}</code>
+              <span class="badge badge-type" title="{{ row.field.type_hint }}">{{ row.field.type_label }}</span>
+              {% if row.field.required %}<span class="badge badge-required">Required</span>{% else %}<span class="badge badge-neutral">Optional</span>{% endif %}
+            </div>
+            <p class="mapping-description">{{ row.field.description }}</p>
+          </div>
+        </div>
+
+        <div class="mapping-choice{% if row.selected is not None %} is-mapped{% endif %}">
+          <select class="select" id="map-{{ row.field.key }}" name="field_{{ row.field.key }}"
+                  aria-describedby="preview-{{ row.field.key }}{% if row.errors %} errors-{{ row.field.key }}{% endif %}"
+                  data-field-label="{{ row.field.label }}">
+            <option value="">Not mapped</option>
+            {% for column in source_columns %}
+            <option value="{{ column.index }}"{% if row.selected == column.index %} selected{% endif %}>{{ column.letter }} · {{ column.label }}</option>
+            {% endfor %}
+          </select>
+          <p class="mapping-preview" id="preview-{{ row.field.key }}" aria-live="polite">
+            {% if row.selected_column %}
+              {% if row.selected_column.samples %}Examples: {{ row.selected_column.samples|join:", " }}{% else %}This column has no values.{% endif %}
+            {% else %}
+              This field will be empty.
+            {% endif %}
+          </p>
+          <p class="mapping-saved">
+            {% if row.saved_column %}Saved: {{ row.saved_column.letter }} · {{ row.saved_column.label }}{% elif has_saved_mapping %}Saved: Not mapped{% else %}Not saved yet{% endif %}
+          </p>
+          <p class="mapping-warning" data-duplicate-warning hidden></p>
+          {% if row.errors %}
+          <ul class="field-errors" id="errors-{{ row.field.key }}">
+            {% for error in row.errors %}<li>{{ error }}</li>{% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+
+    <div class="mapping-actionbar">
+      <p class="mapping-actionbar-note">Saving stores your column choices only. It doesn't change your workbook or generate standardized data.</p>
+      <div class="mapping-buttons">
+        <span class="preview-unavailable">
+          {% if has_saved_mapping %}
+          <a class="button button-outline" href="{% url 'imports:standardized' job.id %}" aria-describedby="preview-note">Preview Transformed Data</a>
+          <span class="preview-note" id="preview-note">Uses the saved mapping, not unsaved changes</span>
+          {% else %}
+          <button class="button button-outline" type="button" disabled aria-describedby="preview-note">Preview Transformed Data</button>
+          <span class="preview-note" id="preview-note">Save a mapping first</span>
+          {% endif %}
+        </span>
+        <button class="button button-brand" type="submit" name="action" value="save" data-loading-label="Saving…">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="button-label">Save Mapping</span>
+        </button>
+      </div>
+    </div>
+  </section>
+</form>
+
+<section class="card" aria-labelledby="columns-title">
+  <div class="card-header">
+    <h2 id="columns-title">Source columns</h2>
+    <span class="hint">{{ additional_columns|length }} of {{ source_columns|length }} will be kept as additional columns</span>
+  </div>
+
+  <div class="preserve-note">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"></path><path d="M9 12l2 2 4-4"></path></svg>
+    <p>Nothing is dropped. Columns you don't map to a standard field are kept as <strong>additional columns</strong>, with their original headers and values.</p>
+  </div>
+
+  <div class="table-wrap">
+    <table class="field-table source-table">
+      <thead>
+        <tr>
+          <th scope="col" class="field-order">Column</th>
+          <th scope="col">Header</th>
+          <th scope="col">Detected type</th>
+          <th scope="col">Sample values</th>
+          <th scope="col">Used for</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for column in source_columns %}
+        <tr>
+          <td class="field-order" data-label="Column">{{ column.letter }}</td>
+          <th scope="row" class="field-name" data-label="Header">
+            <span class="field-label{% if column.header is None %} is-placeholder{% endif %}">{{ column.label }}</span>
+          </th>
+          <td data-label="Detected type"><span class="badge badge-neutral">{{ column.type }}</span></td>
+          <td class="sample-cell" data-label="Sample values">
+            {% for sample in column.samples %}<span class="sample-chip" title="{{ sample }}">{{ sample }}</span>{% empty %}<span class="cell-empty">No values</span>{% endfor %}
+          </td>
+          <td data-label="Used for">
+            {% for label in column.mapped_to %}<span class="badge badge-type">{{ label }}</span>{% empty %}<span class="badge badge-neutral">Additional column</span>{% endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">"Used for" shows the selections as the page was loaded and updates after you save.</p>
+</section>
+
+{{ column_preview|json_script:"column-preview" }}
+{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'core/js/mapping.js' %}" defer></script>
+{% endblock %}

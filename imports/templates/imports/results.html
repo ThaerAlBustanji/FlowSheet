@@ -1,0 +1,128 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}{{ job.original_filename }} · FlowSheet{% endblock %}
+
+{% block content %}
+<div class="theme-brand">
+<a class="back-link" href="{% url 'core:dashboard' %}">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+  Back to dashboard
+</a>
+
+<header class="workbook-header">
+  <div class="workbook-identity">
+    <span class="workbook-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5M9 13l3 4M12 13l-3 4"></path></svg>
+    </span>
+    <div class="workbook-heading">
+      <p class="workbook-eyebrow">Workbook contents</p>
+      <h1 class="results-title">{{ job.original_filename }}</h1>
+      <p class="workbook-meta">
+        Uploaded <time datetime="{{ job.created_at|date:'c' }}" data-local-time>{{ job.created_at|date:"j M Y, H:i" }} UTC</time>
+      </p>
+    </div>
+  </div>
+  {% if not is_failed %}
+  <a class="button button-brand workbook-action" href="{% url 'imports:mapping' job.id %}">
+    Map to Standard Template
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+  </a>
+  {% endif %}
+</header>
+
+{% if is_failed %}
+<section class="card" aria-labelledby="failed-title">
+  <div class="card-header">
+    <h2 id="failed-title">This import could not be processed</h2>
+  </div>
+  <div class="status is-error" role="alert">{{ job.error_message|default:"This import failed." }}</div>
+  <div class="form-actions">
+    <a class="button button-brand" href="{% url 'core:dashboard' %}">Upload another file</a>
+  </div>
+</section>
+{% else %}
+<dl class="stats summary-cards" aria-label="Workbook summary">
+  <div class="stat summary-card">
+    <span class="summary-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 10h18M9 10v10"></path></svg>
+    </span>
+    <div>
+      <dt>Worksheet</dt>
+      <dd id="stat-worksheet">—</dd>
+    </div>
+  </div>
+  <div class="stat summary-card">
+    <span class="summary-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16"></path></svg>
+    </span>
+    <div>
+      <dt>Columns</dt>
+      <dd id="stat-columns">—</dd>
+    </div>
+  </div>
+  <div class="stat summary-card">
+    <span class="summary-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+    </span>
+    <div>
+      <dt>Data rows</dt>
+      <dd id="stat-rows">—</dd>
+    </div>
+  </div>
+</dl>
+
+<section id="results" class="card results-card" aria-labelledby="results-title"
+         data-rows-url="{% url 'imports:rows' job.id %}">
+  <div class="card-header">
+    <h2 id="results-title">Workbook data</h2>
+    <span class="hint">Values are shown exactly as stored in the file</span>
+  </div>
+
+  <div class="toolbar">
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <label for="results-search" class="visually-hidden">Search all columns</label>
+      <input id="results-search" type="search" placeholder="Search all columns"
+             maxlength="200" autocomplete="off" spellcheck="false">
+    </div>
+    <p id="results-summary" class="toolbar-summary" aria-live="polite">Loading rows…</p>
+  </div>
+
+  <div id="results-error" class="status is-error results-error" role="alert" hidden>
+    <span class="results-error-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7.5v5.5M12 16.5v.01"></path></svg>
+    </span>
+    <span id="results-error-message" class="results-error-message"></span>
+    <button id="results-retry" class="button button-outline button-small" type="button" hidden>Try again</button>
+    <a id="results-back" class="button button-outline button-small" href="{% url 'core:dashboard' %}" hidden>Back to dashboard</a>
+  </div>
+
+  <div id="results-table" class="table-wrap" tabindex="0" role="region"
+       aria-label="Workbook rows" aria-busy="true">
+    <p class="table-loading"><span class="spinner" aria-hidden="true"></span>Loading rows…</p>
+  </div>
+
+  <nav id="pagination" class="pagination" aria-label="Pagination" hidden>
+    <button id="page-prev" class="button button-outline button-small" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      Previous
+    </button>
+    <span id="page-info" class="page-info"></span>
+    <button id="page-next" class="button button-outline button-small" type="button">
+      Next
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+    </button>
+  </nav>
+</section>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if not is_failed %}
+<script src="{% static 'core/js/api.js' %}" defer></script>
+<script src="{% static 'core/js/data-table.js' %}" defer></script>
+<script src="{% static 'core/js/results.js' %}" defer></script>
+{% endif %}
+{% endblock %}

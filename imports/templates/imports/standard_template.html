@@ -1,0 +1,135 @@
+{% extends "core/base.html" %}
+
+{% block title %}Standard template · FlowSheet{% endblock %}
+
+{% block content %}
+<div class="theme-brand">
+<header class="workbook-header template-header">
+  <div class="workbook-identity">
+    <span class="workbook-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 8h8M8 12h8M8 16h5"></path></svg>
+    </span>
+    <div class="workbook-heading">
+      <p class="workbook-eyebrow">Standard template</p>
+      <h1>One shared shape for every workbook</h1>
+      <ul class="meta-list" aria-label="Template details">
+        <li><span class="meta-label">Template</span> <code>{{ standard_template.key }}</code></li>
+        <li><span class="meta-label">Version</span> {{ standard_template.version }}</li>
+        <li><span class="meta-label">Fields</span> {{ standard_template.fields|length }}</li>
+        <li><span class="badge badge-neutral">Read-only</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="template-cta">
+    <a class="button button-brand" href="{{ start_mapping_url }}">
+      Start Mapping
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+    </a>
+    <span class="template-cta-note">
+      {% if context_job %}For {{ context_job.original_filename }}{% else %}Choose a workbook on the dashboard{% endif %}
+    </span>
+  </div>
+  <p class="mapping-purpose">
+    Every Excel file names and orders its columns differently. FlowSheet maps each one onto the same
+    five fields below, so any workbook can be viewed, searched and compared the same way — without
+    changing the original file.
+  </p>
+</header>
+
+<section class="card" aria-labelledby="example-title">
+  <div class="card-header">
+    <h2 id="example-title">Example</h2>
+    <span class="hint">An employee list mapped to the template</span>
+  </div>
+  <ul class="example-map">
+    {% for item in example %}
+    <li class="example-row">
+      <span class="example-source">{{ item.source }}</span>
+      <svg class="example-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+      <span class="example-target">{{ item.field.label }}</span>
+    </li>
+    {% endfor %}
+    <li class="example-row is-additional">
+      <span class="example-source">{{ example_additional }}</span>
+      <svg class="example-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+      <span class="example-target">Kept as an additional column</span>
+    </li>
+  </ul>
+  <p class="table-note">A sales or inventory file works the same way: only the source column names change.</p>
+</section>
+
+<section class="card" aria-labelledby="fields-title">
+  <div class="card-header">
+    <h2 id="fields-title">Fields</h2>
+    <span class="hint">Shown in the order they appear in standardized results</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="field-table">
+      <thead>
+        <tr>
+          <th scope="col" class="field-order">#</th>
+          <th scope="col">Field</th>
+          <th scope="col">Type</th>
+          <th scope="col">Requirement</th>
+          <th scope="col">Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for field in standard_template.fields %}
+        <tr>
+          <td class="field-order" data-label="#">{{ forloop.counter }}</td>
+          <th scope="row" class="field-name" data-label="Field">
+            <span class="field-label">{{ field.label }}</span>
+            <code class="field-key">{{ field.key }}</code>
+          </th>
+          <td data-label="Type">
+            <span class="badge badge-type" title="{{ field.type_hint }}">{{ field.type_label }}</span>
+          </td>
+          <td data-label="Requirement">
+            {% if field.required %}
+            <span class="badge badge-required">Required</span>
+            {% else %}
+            <span class="badge badge-neutral">Optional</span>
+            {% endif %}
+          </td>
+          <td class="field-description" data-label="Description">{{ field.description }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="rules-title">
+  <div class="card-header">
+    <h2 id="rules-title">How mapping works</h2>
+  </div>
+
+  <ul class="rule-list rule-list-compact">
+    <li>
+      <h3>Fields are optional</h3>
+      <p>Map only the columns your file has. Fields with no matching column stay empty; nothing is invented.</p>
+    </li>
+    <li>
+      <h3>Nothing is dropped</h3>
+      <p>Columns you don't map are kept as additional columns, with their original headers and values.</p>
+    </li>
+    <li>
+      <h3>Values are checked, not guessed</h3>
+      <p>Values that don't fit a field (like a date written 01/02/2026) are flagged for review. Your uploaded workbook is never modified.</p>
+    </li>
+  </ul>
+
+  <h3 class="type-heading">Field types</h3>
+  <dl class="type-list">
+    {% for type_key, type_label, type_hint in field_types %}
+    <div class="type-item">
+      <dt><span class="badge badge-type">{{ type_label }}</span></dt>
+      <dd>{{ type_hint }}</dd>
+    </div>
+    {% endfor %}
+  </dl>
+</section>
+</div>
+{% endblock %}

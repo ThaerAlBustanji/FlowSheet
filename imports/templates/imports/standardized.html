@@ -1,0 +1,153 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Standardized data · {{ job.original_filename }} · FlowSheet{% endblock %}
+
+{% block content %}
+<div class="theme-brand">
+<a class="back-link" href="{% url 'imports:mapping' job.id %}">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+  Back to mapping
+</a>
+
+<header class="workbook-header">
+  <div class="workbook-identity">
+    <span class="workbook-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 10h18M9 10v10"></path><path d="M13 14l2 2 3-3"></path></svg>
+    </span>
+    <div class="workbook-heading">
+      <p class="workbook-eyebrow">Standardized data</p>
+      <h1 class="results-title">{{ job.original_filename }}</h1>
+      <p class="workbook-meta">
+        {{ standard_template.key|capfirst }} template v{{ standard_template.version }} ·
+        Uploaded <time datetime="{{ job.created_at|date:'c' }}" data-local-time>{{ job.created_at|date:"j M Y, H:i" }} UTC</time>
+      </p>
+    </div>
+  </div>
+  <div class="header-actions">
+    <a class="button button-outline" href="{% url 'imports:results' job.id %}">View original data</a>
+    <a class="button button-brand" href="{% url 'imports:mapping' job.id %}">Edit Mapping</a>
+  </div>
+  <p class="mapping-purpose">
+    Your data mapped onto the standard template, shown from the <strong>saved</strong> mapping.
+    The original workbook is never changed, and columns that weren't mapped are kept as additional columns.
+  </p>
+</header>
+
+{% if is_failed %}
+<section class="card" aria-labelledby="std-error-title">
+  <div class="card-header"><h2 id="std-error-title">This import could not be processed</h2></div>
+  <div class="status is-error" role="alert">{{ job.error_message|default:"This import failed." }}</div>
+  <div class="form-actions"><a class="button button-brand" href="{% url 'core:dashboard' %}">Upload another file</a></div>
+</section>
+{% elif not has_mapping %}
+<section class="card" aria-labelledby="std-empty-title">
+  <div class="empty-state">
+    <span class="empty-state-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 7h7M4 12h7M4 17h7"></path><path d="M14 9l3 3-3 3M11 12h6"></path></svg>
+    </span>
+    <p class="empty-state-title" id="std-empty-title">No mapping saved yet</p>
+    <p class="empty-state-text">Choose which columns feed the standard fields and save the mapping to see your standardized data.</p>
+    <a class="button button-brand" href="{% url 'imports:mapping' job.id %}">Map to Standard Template</a>
+  </div>
+</section>
+{% else %}
+<dl class="stats summary-cards" aria-label="Standardized data summary">
+  <div class="stat summary-card">
+    <span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+    <div><dt>Mapped fields</dt><dd>{{ mapped_count }} of {{ standard_template.fields|length }}</dd></div>
+  </div>
+  <div class="stat summary-card">
+    <span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg></span>
+    <div><dt>Additional columns</dt><dd>{{ additional_count }}</dd></div>
+  </div>
+  <div class="stat summary-card">
+    <span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></span>
+    <div><dt>Data rows</dt><dd id="stat-rows">—</dd></div>
+  </div>
+  <div class="stat summary-card">
+    <span class="summary-icon summary-icon-warn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4l9 16H3z"></path><path d="M12 10v4M12 17v.01"></path></svg></span>
+    <div><dt>Values not converted</dt><dd id="stat-issues">—</dd></div>
+  </div>
+</dl>
+
+<section class="card mapping-used" aria-labelledby="mapping-used-title">
+  <div class="card-header">
+    <h2 id="mapping-used-title">Mapping used</h2>
+    <a class="hint" href="{% url 'imports:mapping' job.id %}">Change mapping</a>
+  </div>
+  <ul class="mapping-used-list">
+    {% for item in mapped_fields %}
+    <li class="mapping-used-item{% if not item.letter %} is-unmapped{% endif %}">
+      <span class="mapping-used-field">{{ item.field.label }}</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+      {% if item.letter %}<span class="mapping-used-source">{{ item.letter }} · {{ item.label }}</span>{% else %}<span class="cell-empty">Not mapped</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<div id="issue-summary" class="status is-warning page-message issue-summary" role="status" hidden>
+  <strong>Some values could not be converted.</strong>
+  They are shown highlighted with their original value, and nothing has been removed.
+  <ul id="issue-summary-list" class="issue-list"></ul>
+</div>
+
+<section id="results" class="card results-card" aria-labelledby="results-title"
+         data-rows-url="{% url 'imports:standardized_rows' job.id %}">
+  <div class="card-header">
+    <h2 id="results-title">Standardized rows</h2>
+    <span class="hint">Template fields first, then additional columns</span>
+  </div>
+
+  <div class="toolbar">
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <label for="results-search" class="visually-hidden">Search all columns</label>
+      <input id="results-search" type="search" placeholder="Search all columns"
+             maxlength="200" autocomplete="off" spellcheck="false">
+    </div>
+    <label class="toggle-field">
+      <input id="issues-only" type="checkbox">
+      Show only rows with issues
+    </label>
+    <p id="results-summary" class="toolbar-summary" aria-live="polite">Loading rows…</p>
+  </div>
+
+  <div id="results-error" class="status is-error results-error" role="alert" hidden>
+    <span class="results-error-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7.5v5.5M12 16.5v.01"></path></svg>
+    </span>
+    <span id="results-error-message" class="results-error-message"></span>
+    <button id="results-retry" class="button button-outline button-small" type="button" hidden>Try again</button>
+    <a id="results-back" class="button button-outline button-small" href="{% url 'imports:mapping' job.id %}" hidden>Review mapping</a>
+  </div>
+
+  <div id="results-table" class="table-wrap" tabindex="0" role="region"
+       aria-label="Standardized rows" aria-busy="true">
+    <p class="table-loading"><span class="spinner" aria-hidden="true"></span>Loading rows…</p>
+  </div>
+
+  <nav id="pagination" class="pagination" aria-label="Pagination" hidden>
+    <button id="page-prev" class="button button-outline button-small" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      Previous
+    </button>
+    <span id="page-info" class="page-info"></span>
+    <button id="page-next" class="button button-outline button-small" type="button">
+      Next
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+    </button>
+  </nav>
+</section>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if has_mapping and not is_failed %}
+<script src="{% static 'core/js/api.js' %}" defer></script>
+<script src="{% static 'core/js/data-table.js' %}" defer></script>
+<script src="{% static 'core/js/results.js' %}" defer></script>
+{% endif %}
+{% endblock %}
