@@ -20,6 +20,7 @@ from .ai_mapping import (
     suggestions_as_mapping,
     suggestions_to_json,
 )
+from .duplicates import find_duplicate
 from .models import ImportJob
 from .standard_template import STANDARD_TEMPLATE
 from .services import (
@@ -67,6 +68,20 @@ def upload(request):
     except ValidationError as exc:
         status = 413 if exc.code == "too_large" else 400
         return JsonResponse({"error": exc.messages[0], "code": exc.code}, status=status)
+
+    # Same contents as a workbook that is still stored, whatever the filename.
+    duplicate = find_duplicate(uploaded_file)
+    if duplicate is not None:
+        return JsonResponse(
+            {
+                "error": (
+                    f"This file has already been uploaded as “{duplicate.original_filename}”. "
+                    "Open it from Recent imports instead of uploading it again."
+                ),
+                "code": "duplicate_file",
+            },
+            status=409,
+        )
 
     job = ImportJob.objects.create(
         original_filename=uploaded_file.name,
